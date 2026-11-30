@@ -186,8 +186,8 @@ h1,h2,h3{margin:0;text-wrap:balance}
 }
 .toast-act{font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .accept{
-  display:inline-flex;align-items:center;gap:7px;margin-top:8px;
-  font-size:12px;color:var(--ink-2);padding:2px 0;
+  display:inline-flex;align-items:center;justify-content:center;
+  width:32px;height:32px;margin:-8px -8px -8px 2px;
 }
 .accept .box{
   width:16px;height:16px;border-radius:5px;border:1.5px solid var(--line-2);background:var(--surface);
@@ -811,8 +811,12 @@ function renderFilters(all){
   var mc = $("mood-chips"); mc.textContent = "";
   var todo = all.filter(function(e){ return !e.organized; }).length;
   mc.appendChild(chip("待整理" + (todo ? " " + todo : ""), filter.todo, function(){ filter.todo = !filter.todo; render(); }));
+  /* 只列出用过的心情；正在筛选的那个即使已经没有记录也保留，方便取消 */
+  var used = {};
+  all.forEach(function(e){ if(e.mood) used[e.mood] = (used[e.mood] || 0) + 1; });
   MOODS.slice().reverse().forEach(function(m){
-    mc.appendChild(chip(m.e + " " + m.name, filter.mood === m.v, function(){ filter.mood = filter.mood === m.v ? null : m.v; render(); }));
+    if(!used[m.v] && filter.mood !== m.v) return;
+    mc.appendChild(chip(m.e + " " + m.name + (used[m.v] ? " " + used[m.v] : ""), filter.mood === m.v, function(){ filter.mood = filter.mood === m.v ? null : m.v; render(); }));
   });
 
   var counts = {};
@@ -872,14 +876,6 @@ function card(e, isPending){
 
   var hasPolish = e.organized && e.polished;
   var raw = !hasPolish || showRaw[e.id];
-  if(hasPolish && !raw){
-    var ac = el("button", "accept");
-    ac.type = "button";
-    ac.appendChild(el("span", "box"));
-    ac.appendChild(document.createTextNode("接受润色（替换原话）"));
-    ac.addEventListener("click", function(ev){ ev.stopPropagation(); acceptPolish(e); });
-    c.appendChild(ac);
-  }
   c.appendChild(el("div", "body" + (hasPolish && raw ? " raw" : ""), raw ? e.text : e.polished));
 
   var foot = el("div", "card-foot");
@@ -891,6 +887,15 @@ function card(e, isPending){
     tg.type = "button";
     tg.addEventListener("click", function(ev){ ev.stopPropagation(); showRaw[e.id] = !showRaw[e.id]; render(); });
     foot.appendChild(tg);
+    if(!raw){
+      var ac = el("button", "accept");
+      ac.type = "button";
+      ac.title = "接受润色（替换原话）";
+      ac.setAttribute("aria-label", "接受润色，用润色版替换原话");
+      ac.appendChild(el("span", "box"));
+      ac.addEventListener("click", function(ev){ ev.stopPropagation(); acceptPolish(e); });
+      foot.appendChild(ac);
+    }
   }
   if(foot.childNodes.length) c.appendChild(foot);
 
