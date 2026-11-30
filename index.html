@@ -116,6 +116,27 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .sync[data-state="pending"] .dot{background:var(--warn)}
 .sync[data-state="err"] .dot,.sync[data-state="setup"] .dot{background:var(--danger)}
 .sync:active{transform:scale(.96)}
+.top-actions{display:flex;align-items:center;gap:6px;flex:none}
+.sync-now{
+  width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--surface);
+  display:grid;place-items:center;color:var(--ink-2);
+}
+.sync-now svg{width:15px;height:15px}
+.sync-now:active{transform:scale(.92)}
+.sync-now[data-busy="1"] svg{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* 日历：每天一个内容 emoji */
+.cell .num{position:absolute;top:4px;left:6px;font-size:10px;color:var(--ink-3);font-weight:400}
+.cell .emo{font-size:22px;line-height:1}
+.cell .dots{font-size:10px;color:var(--ink-3)}
+.cell.has{background:var(--surface);border:1px solid var(--line)}
+.sheet input.day-emoji-input[type=text]{
+  width:100%;height:84px;text-align:center;font-size:48px;border:1px solid var(--line);
+  border-radius:16px;background:var(--surface-2);outline:0;
+}
+.sheet input.day-emoji-input:focus{border-color:var(--accent)}
+.day-head h2 .demo{margin-right:6px}
 
 /* ---------- composer ---------- */
 .composer{
@@ -239,7 +260,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
 button.cell{cursor:pointer}
 .legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--ink-2)}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-1px;margin-right:4px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:16px}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font-size:20px}
 .stat span{font-size:12px;color:var(--ink-3)}
@@ -294,7 +315,12 @@ button.cell{cursor:pointer}
       <h1>心绪随记</h1>
       <span class="date" id="today"></span>
     </div>
-    <button class="sync" id="sync" data-state="setup" aria-label="同步状态，点开设置"><span class="dot"></span><span id="sync-text">未连接</span></button>
+    <div class="top-actions">
+      <button class="sync" id="sync" data-state="setup" aria-label="同步状态，点开设置"><span class="dot"></span><span id="sync-text">未连接</span></button>
+      <button class="sync-now" id="sync-now" aria-label="立即同步" title="立即同步">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/></svg>
+      </button>
+    </div>
   </header>
 
   <!-- 随记 -->
@@ -335,7 +361,7 @@ button.cell{cursor:pointer}
       <button class="cal-nav" id="cal-next" aria-label="下个月">›</button>
     </div>
     <div class="cal" id="cal"></div>
-    <div class="legend" id="legend"></div>
+    <p class="hint">每天的 emoji 在「整理日记」时按当天内容挑；点某天可以换成你自己的。</p>
     <div class="stats" id="stats"></div>
   </section>
 </div>
@@ -365,6 +391,18 @@ button.cell{cursor:pointer}
     <button class="btn danger" id="edit-del">删除</button>
     <button class="btn ghost" id="edit-cancel">取消</button>
     <button class="btn" id="edit-ok">保存</button>
+  </div>
+</div>
+
+<!-- 某一天 -->
+<div class="sheet" id="day-sheet" hidden role="dialog" aria-label="这一天">
+  <h3 id="day-title"></h3>
+  <label for="day-emoji">这一天的 emoji</label>
+  <input type="text" id="day-emoji" class="day-emoji-input" autocomplete="off" placeholder="·">
+  <p class="hint" id="day-hint"></p>
+  <div class="sheet-actions">
+    <button class="btn ghost" id="day-view">看这天的记录</button>
+    <button class="btn" id="day-ok">保存</button>
   </div>
 </div>
 
@@ -475,8 +513,8 @@ function toast(msg, actionLabel, action){
 }
 
 /* ================= 状态 =================
- * cache   = { "2026-11": {sha, entries:[...]}, ... }   远端每个月文件的最后已知内容
- * pending = [ {op:"upsert"|"delete", id, month, fields} ]  还没传上去的改动
+ * cache   = { "2026-11": {sha, entries:[...], days:{...}}, ... }   远端每个月文件的最后已知内容
+ * pending = [ {op:"upsert"|"delete", id, month, fields} | {op:"day", date, month, fields:{emoji, by}} ]  还没传上去的改动
  * 页面上看到的 = cache 叠加 pending。改动只记差异字段，这样手机上改心情
  * 不会把 Claude 同时写回的润色版盖掉。
  */
@@ -489,6 +527,7 @@ function applyOps(entries, ops){
   var byId = {};
   var list = entries.map(function(e){ var c = Object.assign({}, e); byId[c.id] = c; return c; });
   ops.forEach(function(o){
+    if(o.op === "day") return;
     if(o.op === "delete"){
       if(byId[o.id]){ list = list.filter(function(e){ return e.id !== o.id; }); delete byId[o.id]; }
     } else if(byId[o.id]){
@@ -500,6 +539,23 @@ function applyOps(entries, ops){
   });
   list.sort(function(a, b){ return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
   return list;
+}
+
+/* 每天一个 emoji：{ "2026-11-30": {emoji:"🇵🇼", by:"claude"|"me"} }；emoji 为空就是交还给整理时挑 */
+function applyDays(days, ops){
+  var out = Object.assign({}, days || {});
+  ops.forEach(function(o){
+    if(o.op !== "day") return;
+    if(o.fields.emoji) out[o.date] = {emoji:o.fields.emoji, by:o.fields.by};
+    else delete out[o.date];
+  });
+  return out;
+}
+
+function allDays(){
+  var out = {};
+  Object.keys(cache).forEach(function(m){ Object.assign(out, cache[m].days || {}); });
+  return applyDays(out, pending);
 }
 
 function allEntries(){
@@ -542,11 +598,11 @@ function fileOf(month){ return "/contents/entries/" + month + ".json"; }
 
 function readMonth(month){
   return gh(fileOf(month)).then(function(r){
-    if(r.status === 404) return {sha:null, entries:[]};
+    if(r.status === 404) return {sha:null, entries:[], days:{}};
     if(!r.ok) throw httpErr(r);
     return r.json().then(function(j){
       var data = JSON.parse(b64decode(j.content));
-      return {sha:j.sha, entries:data.entries || []};
+      return {sha:j.sha, entries:data.entries || [], days:data.days || {}};
     });
   });
 }
@@ -587,16 +643,17 @@ function pushMonth(month, tries){
   if(!ops.length) return Promise.resolve();
   return readMonth(month).then(function(cur){
     var entries = applyOps(cur.entries, ops);
+    var days = applyDays(cur.days, ops);
     var body = {
       message: commitMsg(ops),
-      content: b64encode(JSON.stringify({month:month, entries:entries}, null, 1) + "\n")
+      content: b64encode(JSON.stringify({month:month, days:days, entries:entries}, null, 1) + "\n")
     };
     if(cur.sha) body.sha = cur.sha;
     return gh(fileOf(month), {method:"PUT", body:body}).then(function(r){
       if((r.status === 409 || r.status === 422) && tries < 3) return pushMonth(month, tries + 1);
       if(!r.ok) throw httpErr(r);
       return r.json().then(function(j){
-        cache[month] = {sha:j.content.sha, entries:entries};
+        cache[month] = {sha:j.content.sha, entries:entries, days:days};
         save(LS_CACHE, cache);
         pending = pending.filter(function(o){ return ops.indexOf(o) < 0; });
         save(LS_PENDING, pending);
@@ -606,11 +663,12 @@ function pushMonth(month, tries){
 }
 
 function commitMsg(ops){
-  var n = {upsert:0, delete:0};
+  var n = {upsert:0, "delete":0, day:0};
   ops.forEach(function(o){ n[o.op]++; });
   var parts = [];
   if(n.upsert) parts.push("记录/修改 " + n.upsert + " 条");
   if(n["delete"]) parts.push("删除 " + n["delete"] + " 条");
+  if(n.day) parts.push("改日历 emoji " + n.day + " 天");
   return parts.join("，");
 }
 
@@ -643,6 +701,7 @@ function updateSync(){
   else if(pending.length){ st = "pending"; txt = (navigator.onLine ? "待上传 " : "离线 · 待上传 ") + pending.length; }
   else { st = "ok"; txt = "已同步"; }
   b.dataset.state = st; t.textContent = txt;
+  $("sync-now").dataset.busy = syncState.busy ? "1" : "0";
   $("setup-banner").hidden = !!cfg.token;
 }
 
@@ -771,6 +830,7 @@ function renderFilters(all){
 
 function renderTimeline(all){
   var tl = $("timeline"); tl.textContent = "";
+  var dayEmo = allDays();
   var list = all.filter(matches);
   if(!list.length){
     tl.appendChild(el("div", "empty", all.length ? "没有符合条件的记录" : "还没有记录。写下第一条吧。"));
@@ -787,7 +847,10 @@ function renderTimeline(all){
   groups.forEach(function(g){
     var sec = el("section", "day");
     var head = el("div", "day-head");
-    head.appendChild(el("h2", null, dayLabel(g.day)));
+    var h = el("h2");
+    if(dayEmo[g.day]) h.appendChild(el("span", "demo", dayEmo[g.day].emoji));
+    h.appendChild(document.createTextNode(dayLabel(g.day)));
+    head.appendChild(h);
     head.appendChild(el("span", "n", g.items.length + " 条"));
     sec.appendChild(head);
     var box = el("div", "entries");
@@ -852,7 +915,7 @@ function acceptPolish(e){
 var editing = null, editMood = null;
 
 function openSheet(id){ $("scrim").hidden = false; $(id).hidden = false; }
-function closeSheets(){ $("scrim").hidden = true; $("edit-sheet").hidden = true; $("set-sheet").hidden = true; editing = null; }
+function closeSheets(){ $("scrim").hidden = true; $("edit-sheet").hidden = true; $("set-sheet").hidden = true; $("day-sheet").hidden = true; editing = null; }
 
 function openEdit(e){
   editing = e; editMood = e.mood || null;
@@ -911,43 +974,72 @@ function renderCal(all){
   var y = +calMonth.slice(0, 4), mo = +calMonth.slice(5, 7);
   $("cal-title").textContent = y + "年" + mo + "月";
   $("cal-next").disabled = calMonth >= todayKey().slice(0, 7);
-  var days = {};
+  var counts = {}, emojis = allDays();
   all.forEach(function(e){
     if(monthOf(e.at) !== calMonth) return;
     var d = dayOf(e.at);
-    if(!days[d]) days[d] = {n:0, sum:0, rated:0};
-    days[d].n++;
-    if(e.mood){ days[d].sum += e.mood; days[d].rated++; }
+    counts[d] = (counts[d] || 0) + 1;
   });
   var grid = $("cal"); grid.textContent = "";
   WD.forEach(function(w){ grid.appendChild(el("div", "wd", w)); });
   var first = new Date(y, mo - 1, 1).getDay();
   var total = new Date(y, mo, 0).getDate();
   for(var i = 0; i < first; i++) grid.appendChild(el("div", "cell blank"));
-  var t = todayKey(), sumAll = 0, ratedAll = 0, nAll = 0, daysWith = 0;
+  var t = todayKey(), nAll = 0, daysWith = 0;
   for(var d = 1; d <= total; d++){
-    var key = calMonth + "-" + pad(d), info = days[key];
-    var c = el(info ? "button" : "div", "cell" + (info ? " has" : "") + (key === t ? " today" : ""));
-    c.appendChild(el("span", null, String(d)));
-    if(info){
-      daysWith++; nAll += info.n; sumAll += info.sum; ratedAll += info.rated;
-      if(info.rated){ var lv = Math.min(5, Math.max(1, Math.round(info.sum / info.rated))); c.style.background = "var(--m" + lv + ")"; c.className += " lv" + lv; }
-      else c.className += " unrated";
-      c.appendChild(el("span", "cnt", info.n + "条"));
-      c.setAttribute("aria-label", key + " " + info.n + " 条");
-      (function(k){ c.addEventListener("click", function(){ filter.day = k; switchTab("feed"); }); })(key);
+    var key = calMonth + "-" + pad(d), n = counts[key] || 0, emo = emojis[key] && emojis[key].emoji;
+    var active = n || emo;
+    var c = el(active ? "button" : "div", "cell" + (active ? " has" : "") + (key === t ? " today" : ""));
+    if(active){
+      c.appendChild(el("span", "num", String(d)));
+      if(emo) c.appendChild(el("span", "emo", emo));
+      else c.appendChild(el("span", "dots", n + "条"));
+      c.setAttribute("aria-label", key + (emo ? " " + emo : "") + " " + n + " 条");
+      (function(k){ c.addEventListener("click", function(){ openDay(k); }); })(key);
+    } else {
+      c.appendChild(el("span", null, String(d)));
     }
+    if(n){ daysWith++; nAll += n; }
     grid.appendChild(c);
   }
-  var lg = $("legend"); lg.textContent = "";
-  MOODS.forEach(function(m){
-    var s = el("span"); var i = el("i"); i.style.background = "var(--m" + m.v + ")";
-    s.appendChild(i); s.appendChild(document.createTextNode(m.e + " " + m.name)); lg.appendChild(s);
-  });
   var st = $("stats"); st.textContent = "";
-  [[daysWith, "记录天数"], [nAll, "条记录"], [ratedAll ? (moodOf(Math.round(sumAll / ratedAll)).e + " " + (sumAll / ratedAll).toFixed(1)) : "—", "平均心情"]]
+  [[daysWith, "记录天数"], [nAll, "条记录"]]
     .forEach(function(p){ var b = el("div", "stat"); b.appendChild(el("b", null, String(p[0]))); b.appendChild(el("span", null, p[1])); st.appendChild(b); });
 }
+
+/* 点某天：改这天的 emoji，或者跳去看这天的记录 */
+var openDayKey = null;
+function firstGrapheme(s){
+  s = s.trim();
+  if(!s) return "";
+  if(window.Intl && Intl.Segmenter){
+    var it = new Intl.Segmenter("zh", {granularity:"grapheme"}).segment(s)[Symbol.iterator]().next();
+    return it.done ? "" : it.value.segment;
+  }
+  return Array.from(s).slice(0, 2).join("");
+}
+function openDay(k){
+  openDayKey = k;
+  var info = allDays()[k];
+  $("day-title").textContent = dayLabel(k);
+  $("day-emoji").value = info ? info.emoji : "";
+  $("day-hint").textContent = !info ? "还没有 emoji，整理日记时会按这天的内容挑一个；也可以自己用表情键盘输入。" :
+    info.by === "me" ? "这是你自己选的，整理时不会改。清空就交还给整理时挑。" :
+    "这是整理时挑的。换成你自己的，以后整理就不会再改；清空就留到下次整理重新挑。";
+  openSheet("day-sheet");
+}
+$("day-ok").addEventListener("click", function(){
+  var k = openDayKey, emo = firstGrapheme($("day-emoji").value);
+  var cur = allDays()[k];
+  closeSheets();
+  if((cur ? cur.emoji : "") === emo) return;
+  queue({op:"day", date:k, month:k.slice(0, 7), fields:{emoji:emo, by:emo ? "me" : null}});
+  toast(emo ? "已保存" : "已清空，整理时会重新挑");
+});
+$("day-view").addEventListener("click", function(){
+  var k = openDayKey; closeSheets();
+  filter.day = k; switchTab("feed");
+});
 
 function shiftMonth(delta){
   var y = +calMonth.slice(0, 4), m = +calMonth.slice(5, 7) - 1 + delta;
@@ -969,6 +1061,13 @@ function openSettings(){
   openSheet("set-sheet");
 }
 $("sync").addEventListener("click", openSettings);
+/* 手动同步：上传待传的改动，再拉一遍最新数据（比如刚让 Claude 整理完） */
+$("sync-now").addEventListener("click", function(){
+  if(!cfg.token){ openSettings(); return; }
+  if(!navigator.onLine){ toast("现在离线，联网后会自动同步"); return; }
+  if(syncState.busy) return;
+  sync().then(function(){ toast(syncState.err ? "同步出错：" + syncState.err : "已同步"); });
+});
 $("setup-open").addEventListener("click", openSettings);
 $("set-cancel").addEventListener("click", closeSheets);
 $("set-ok").addEventListener("click", function(){
