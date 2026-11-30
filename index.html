@@ -338,8 +338,9 @@ button.cell{cursor:pointer}
   <label for="edit-text">原话</label>
   <textarea id="edit-text"></textarea>
   <div id="edit-polished-wrap">
-    <label>润色版（整理时生成；改了原话会重新整理）</label>
-    <div class="ro" id="edit-polished"></div>
+    <label for="edit-polished">润色版（可以直接改；清空就只显示原话）</label>
+    <textarea id="edit-polished"></textarea>
+    <p class="hint" id="edit-polished-hint">只改原话、不改润色版的话，这条会变回「待整理」，下次重新润色。</p>
   </div>
   <label>心情</label>
   <div class="moods" id="edit-moods"></div>
@@ -816,8 +817,8 @@ function openEdit(e){
   editing = e; editMood = e.mood || null;
   $("edit-title").textContent = dayLabel(dayOf(e.at)) + " " + timeOf(e.at);
   $("edit-text").value = e.text;
-  $("edit-polished-wrap").hidden = !(e.organized && e.polished);
-  $("edit-polished").textContent = e.polished || "";
+  $("edit-polished-wrap").hidden = !e.polished;
+  $("edit-polished").value = e.polished || "";
   $("edit-tags").value = (e.tags || []).join(" ");
   moodButtons($("edit-moods"), function(){ return editMood; }, function(v){ editMood = v; });
   var del = $("edit-del"); del.dataset.armed = "0"; del.textContent = "删除";
@@ -829,8 +830,19 @@ function saveEdit(){
   var text = $("edit-text").value.trim();
   if(!text){ toast("原话不能为空，要删掉请点删除"); return; }
   var tags = $("edit-tags").value.split(/[\s,，、#]+/).filter(Boolean);
+  var polished = $("edit-polished-wrap").hidden ? (e.polished || "") : $("edit-polished").value.trim();
   var fields = {}, now = isoLocal(new Date());
-  if(text !== e.text){ fields.text = text; fields.organized = false; }
+  if(text !== e.text) fields.text = text;
+  /* 自己改了润色版：以你写的为准，整理时不再覆盖；只改原话：变回待整理，重新润色 */
+  if(polished !== (e.polished || "")){
+    fields.polished = polished;
+    fields.polishedBy = polished ? "me" : null;
+    if(polished) fields.organized = true;
+    else if(fields.text) fields.organized = false;
+  } else if(fields.text){
+    fields.organized = false;
+    fields.polishedBy = null;
+  }
   if(editMood !== (e.mood || null)){ fields.mood = editMood; fields.moodBy = editMood ? "me" : null; }
   if(tags.join(" ") !== (e.tags || []).join(" ")) fields.tags = tags;
   closeSheets();
