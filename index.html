@@ -161,6 +161,21 @@ h1,h2,h3{margin:0;text-wrap:balance}
   position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);
   background:var(--ink);color:var(--ground);padding:8px 14px;border-radius:999px;font-size:13px;
   z-index:50;max-width:calc(100% - 32px);text-align:center;
+  display:flex;align-items:center;gap:12px;
+}
+.toast-act{font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.accept{
+  display:inline-flex;align-items:center;gap:7px;margin-top:8px;
+  font-size:12px;color:var(--ink-2);padding:2px 0;
+}
+.accept .box{
+  width:16px;height:16px;border-radius:5px;border:1.5px solid var(--line-2);background:var(--surface);
+  flex:none;position:relative;
+}
+.accept:hover .box,.accept:active .box{border-color:var(--accent);background:var(--accent-soft)}
+.accept:active .box::after{
+  content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;
+  border:solid var(--accent);border-width:0 2px 2px 0;transform:rotate(45deg);
 }
 
 /* ---------- filters ---------- */
@@ -387,11 +402,11 @@ button.cell{cursor:pointer}
 
 /* ================= 常量 ================= */
 var MOODS = [
-  {v:1, e:"😣", name:"很差"},
-  {v:2, e:"😔", name:"低落"},
-  {v:3, e:"😐", name:"平静"},
-  {v:4, e:"🙂", name:"不错"},
-  {v:5, e:"😄", name:"很好"}
+  {v:1, e:"🥀", name:"枯萎"},
+  {v:2, e:"🍂", name:"落叶"},
+  {v:3, e:"🌱", name:"发芽"},
+  {v:4, e:"🌿", name:"舒展"},
+  {v:5, e:"🌸", name:"盛开"}
 ];
 var WD = ["日","一","二","三","四","五","六"];
 var LS_CFG = "mj.cfg", LS_CACHE = "mj.cache", LS_PENDING = "mj.pending";
@@ -446,11 +461,17 @@ function b64encode(str){
 }
 
 var toastTimer;
-function toast(msg){
+function toast(msg, actionLabel, action){
   var t = $("toast");
   t.textContent = msg; t.hidden = false;
+  if(actionLabel){
+    var b = el("button", "toast-act", actionLabel);
+    b.type = "button";
+    b.addEventListener("click", function(){ t.hidden = true; clearTimeout(toastTimer); action(); });
+    t.appendChild(b);
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(function(){ t.hidden = true; }, 2400);
+  toastTimer = setTimeout(function(){ t.hidden = true; }, actionLabel ? 5000 : 2400);
 }
 
 /* ================= 状态 =================
@@ -788,6 +809,14 @@ function card(e, isPending){
 
   var hasPolish = e.organized && e.polished;
   var raw = !hasPolish || showRaw[e.id];
+  if(hasPolish && !raw){
+    var ac = el("button", "accept");
+    ac.type = "button";
+    ac.appendChild(el("span", "box"));
+    ac.appendChild(document.createTextNode("接受润色（替换原话）"));
+    ac.addEventListener("click", function(ev){ ev.stopPropagation(); acceptPolish(e); });
+    c.appendChild(ac);
+  }
   c.appendChild(el("div", "body" + (hasPolish && raw ? " raw" : ""), raw ? e.text : e.polished));
 
   var foot = el("div", "card-foot");
@@ -805,6 +834,18 @@ function card(e, isPending){
   c.addEventListener("click", function(){ openEdit(e); });
   c.addEventListener("keydown", function(ev){ if(ev.key === "Enter") openEdit(e); });
   return c;
+}
+
+/* 接受润色：润色版成为正文，原话删掉。点错了 5 秒内可以撤销（之后只能从仓库历史找回） */
+function acceptPolish(e){
+  var month = monthOf(e.at), now = isoLocal(new Date());
+  var before = {text:e.text, polished:e.polished, polishedBy:e.polishedBy || null};
+  queue({op:"upsert", id:e.id, month:month, fields:{text:e.polished, polished:"", polishedBy:null, organized:true, updatedAt:now}});
+  toast("已用润色版替换原话", "撤销", function(){
+    before.updatedAt = isoLocal(new Date());
+    queue({op:"upsert", id:e.id, month:month, fields:before});
+    toast("已撤销");
+  });
 }
 
 /* ================= 编辑 ================= */
