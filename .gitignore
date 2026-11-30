@@ -1,0 +1,7 @@
+# 日记内容只放在私有仓库 mind-journal-data，这里永远不提交
+*export*.json
+mind-journal-*.json
+.env
+.env.*
+.DS_Store
+__pycache__/
