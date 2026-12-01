@@ -134,7 +134,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .cell .emo{font-size:22px;line-height:1}
 .cell .dots{font-size:10px;color:var(--ink-3)}
 .cell.has{background:var(--surface);border:1px solid var(--line)}
-.sheet input.edit-emoji-input[type=text]{width:72px;text-align:center;font-size:24px;padding:4px 8px}
+.sheet input.edit-emoji-input[type=text]{width:52px;height:36px;text-align:center;font-size:20px;padding:0}
 .sheet input.day-emoji-input[type=text]{
   width:100%;height:84px;text-align:center;font-size:48px;border:1px solid var(--line);
   border-radius:16px;background:var(--surface-2);outline:0;
@@ -263,24 +263,33 @@ h1,h2,h3{margin:0;text-wrap:balance}
   background:rgba(10,8,14,.6);color:#fff;font-size:12px;line-height:22px;text-align:center;
 }
 .thumb.add{display:grid;place-items:center;color:var(--ink-3);font-size:26px;border-style:dashed}
-.thumbs.edit .thumb{width:72px;height:72px}
+.thumbs.edit .thumb{width:64px;height:64px;border-radius:10px}
+.sheet .thumbs.edit{margin-top:0}
 .composer .thumbs{margin:2px 0 10px}
 .lightbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px}
 .lightbox img{max-width:100%;max-height:100%;border-radius:8px}
 .sheet h3 + textarea{margin-top:2px}
 /* 编辑框里「标题 + 右侧控件」一行 */
-.sheet .field-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
-.sheet .field-row label{margin:0}
-.sheet .field-row.start{justify-content:flex-start}
-.sheet label .sub{color:var(--ink-3);opacity:.8;margin-left:4px}
-.sheet-divider{border:0;border-top:1px solid var(--line);margin:14px 0 0}
-.mood-emoji-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
-.sheet .mood-emoji-row .emoji-label{margin:0 0 0 18px;font-size:13px;color:var(--ink-2)}
-.hl-add{height:36px;padding:0 12px;font-size:14px}
-.hl-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+/* 编辑框：统一「左边小标题 + 右边控件」，控件高度统一 36px */
+.sheet .frow{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:12px;margin-top:16px}
+.sheet .flabel{display:block;margin:0;font-size:13px;color:var(--ink-2);white-space:nowrap}
+.sheet .fctl{min-width:0}
+.sheet .sec-label{font-size:13px;color:var(--ink-2);margin:16px 0 6px}
+.sheet label .sub{color:var(--ink-3);margin-left:6px;font-size:12px}
+.sheet-divider{border:0;border-top:1px solid var(--line);margin:16px 0 0}
+.mood-emoji-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}
+.emoji-ctl{display:flex;align-items:center;gap:10px}
+.hl-ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hl-chips{display:contents}
+.pill-btn{
+  height:30px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--ink-2);
+  border:1px dashed var(--line-2);background:transparent;white-space:nowrap;
+}
+.pill-btn:active{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.sheet .fctl input[type=text]{height:36px;padding:0 12px}
 .hl-chip{
-  display:inline-flex;align-items:center;gap:4px;max-width:100%;
-  padding:3px 4px 3px 10px;border-radius:8px;font-size:13px;
+  display:inline-flex;align-items:center;gap:4px;max-width:100%;height:30px;
+  padding:0 4px 0 10px;border-radius:8px;font-size:13px;
   background:linear-gradient(transparent 52%, var(--hl) 52%);border:1px solid var(--line);
 }
 .hl-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -434,25 +443,33 @@ button.cell{cursor:pointer}
   <h3 id="edit-title">编辑</h3>
   <textarea id="edit-text" aria-label="原话"></textarea>
   <div id="edit-polished-wrap">
-    <label for="edit-polished">润色版（可以直接改；清空就只显示原话）</label>
+    <label for="edit-polished" class="sec-label">润色版 <span class="sub">清空就只显示原话</span></label>
     <textarea id="edit-polished"></textarea>
     <p class="hint" id="edit-polished-hint">只改原话、不改润色版的话，这条会变回「待整理」，下次重新润色。</p>
   </div>
-  <div class="field-row">
-    <label>重点词</label>
-    <button type="button" class="btn ghost hl-add" id="edit-hl-add">🖍 标为重点</button>
+  <div class="frow">
+    <span class="flabel">重点词</span>
+    <div class="fctl hl-ctl">
+      <div class="hl-chips" id="edit-hl-chips"></div>
+      <button type="button" class="pill-btn" id="edit-hl-add">🖍 标为重点</button>
+    </div>
   </div>
-  <div class="hl-chips" id="edit-hl-chips"></div>
   <hr class="sheet-divider">
   <div class="mood-emoji-row">
     <div class="moods" id="edit-moods" role="group" aria-label="心情"></div>
-    <label for="edit-emoji" class="emoji-label">内容 emoji</label>
-    <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input" title="清空就交还给整理时挑">
+    <div class="emoji-ctl">
+      <label for="edit-emoji" class="flabel">内容 emoji</label>
+      <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input" title="清空就交还给整理时挑">
+    </div>
   </div>
-  <label>图片</label>
-  <div class="thumbs edit" id="edit-imgs"></div>
-  <label for="edit-tags">标签</label>
-  <input type="text" id="edit-tags" autocomplete="off">
+  <div class="frow">
+    <span class="flabel">图片</span>
+    <div class="fctl"><div class="thumbs edit" id="edit-imgs"></div></div>
+  </div>
+  <div class="frow">
+    <label for="edit-tags" class="flabel">标签</label>
+    <div class="fctl"><input type="text" id="edit-tags" autocomplete="off" placeholder="空格或逗号分开"></div>
+  </div>
   <div class="sheet-actions">
     <button class="btn danger" id="edit-del">删除</button>
     <button class="btn ghost" id="edit-cancel">取消</button>
