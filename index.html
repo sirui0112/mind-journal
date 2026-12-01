@@ -29,6 +29,7 @@
   --accent:#4B3F9E;
   --accent-on:#FFFFFF;
   --accent-soft:rgba(75,63,158,.10);
+  --hl:rgba(240,180,60,.42);
   --danger:#B3261E;
   --warn:#B86A00;
   --shadow:0 1px 2px rgba(26,24,32,.05), 0 10px 26px -16px rgba(26,24,32,.30);
@@ -50,6 +51,7 @@
     --accent:#A99CF5;
     --accent-on:#141317;
     --accent-soft:rgba(169,156,245,.14);
+    --hl:rgba(201,143,28,.38);
     --danger:#F2938C;
     --warn:#E6A33E;
     --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 26px -16px rgba(0,0,0,.7);
@@ -71,6 +73,7 @@
   --accent:#A99CF5;
   --accent-on:#141317;
   --accent-soft:rgba(169,156,245,.14);
+  --hl:rgba(201,143,28,.38);
   --danger:#F2938C;
   --warn:#E6A33E;
   --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 26px -16px rgba(0,0,0,.7);
@@ -262,6 +265,8 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .composer .thumbs{margin:2px 0 10px}
 .lightbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px}
 .lightbox img{max-width:100%;max-height:100%;border-radius:8px}
+/* 荧光笔：只涂文字下半部 */
+mark.hl{background:linear-gradient(transparent 52%, var(--hl) 52%);color:inherit;padding:0 1px;border-radius:2px}
 .toggle-raw{margin-left:auto;font-size:12px;color:var(--ink-3);padding:4px 0 4px 8px}
 .empty{text-align:center;color:var(--ink-3);padding:48px 12px;font-size:14px}
 
@@ -420,6 +425,8 @@ button.cell{cursor:pointer}
   <div class="thumbs edit" id="edit-imgs"></div>
   <label for="edit-emoji">内容 emoji（整理时挑，可以换成你自己的；清空就交还给整理）</label>
   <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input">
+  <label for="edit-hl">重点词（整理时挑，用逗号分开；改过的整理时不再动）</label>
+  <input type="text" id="edit-hl" autocomplete="off">
   <label for="edit-tags">标签（用空格或逗号分开）</label>
   <input type="text" id="edit-tags" autocomplete="off">
   <div class="sheet-actions">
@@ -1069,7 +1076,7 @@ function card(e, isPending){
 
   var hasPolish = e.organized && e.polished;
   var raw = !hasPolish || showRaw[e.id];
-  c.appendChild(el("div", "body" + (hasPolish && raw ? " raw" : ""), raw ? e.text : e.polished));
+  c.appendChild(highlighted(el("div", "body" + (hasPolish && raw ? " raw" : "")), raw ? e.text : e.polished, e.highlights));
 
   if(e.images && e.images.length){
     var th = el("div", "thumbs");
@@ -1099,7 +1106,31 @@ function card(e, isPending){
   }
   if(foot.childNodes.length) c.appendChild(foot);
 
-  /* Claude 的一句反馈：√ 留下（按钮消失），× 删掉且以后不再写 */
+  /* 把 words 在 text 里出现的地方包成 <mark>，长词优先、不重叠；全部用文本节点，不拼 HTML */
+function highlighted(box, text, words){
+  words = (words || []).filter(Boolean).sort(function(a, b){ return b.length - a.length; });
+  if(!words.length){ box.textContent = text; return box; }
+  var marks = [];
+  words.forEach(function(w){
+    var i = text.indexOf(w);
+    while(i >= 0){
+      var j = i + w.length;
+      if(!marks.some(function(m){ return i < m[1] && j > m[0]; })) marks.push([i, j]);
+      i = text.indexOf(w, j);
+    }
+  });
+  marks.sort(function(a, b){ return a[0] - b[0]; });
+  var pos = 0;
+  marks.forEach(function(m){
+    if(m[0] > pos) box.appendChild(document.createTextNode(text.slice(pos, m[0])));
+    box.appendChild(el("mark", "hl", text.slice(m[0], m[1])));
+    pos = m[1];
+  });
+  if(pos < text.length) box.appendChild(document.createTextNode(text.slice(pos)));
+  return box;
+}
+
+/* Claude 的一句反馈：√ 留下（按钮消失），× 删掉且以后不再写 */
   if(e.feedback){
     var fb = el("div", "fb");
     fb.appendChild(el("span", "fb-text", e.feedback));
@@ -1170,6 +1201,7 @@ function openEdit(e){
   $("edit-polished").value = e.polished || "";
   $("edit-tags").value = (e.tags || []).join(" ");
   $("edit-emoji").value = e.emoji || "";
+  $("edit-hl").value = (e.highlights || []).join("，");
   moodButtons($("edit-moods"), function(){ return editMood; }, function(v){ editMood = v; });
   var del = $("edit-del"); del.dataset.armed = "0"; del.textContent = "删除";
   openSheet("edit-sheet");
@@ -1198,6 +1230,8 @@ function saveEdit(){
   if(tags.join(" ") !== (e.tags || []).join(" ")){ fields.tags = tags; fields.tagsBy = "me"; }
   var emo = firstGrapheme($("edit-emoji").value);
   if(emo !== (e.emoji || "")){ fields.emoji = emo; fields.emojiBy = emo ? "me" : null; }
+  var hls = $("edit-hl").value.split(/[,，、;；\n]+/).map(function(w){ return w.trim(); }).filter(Boolean);
+  if(hls.join("|") !== (e.highlights || []).join("|")){ fields.highlights = hls; fields.highlightsBy = "me"; }
   var before = e.images || [];
   var imgsChanged = editImgs.list.length !== before.length ||
     editImgs.list.some(function(it, i){ return it !== before[i]; });
