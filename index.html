@@ -1538,7 +1538,7 @@ moodButtons($("compose-moods"), function(){ return composeMood; }, function(v){ 
 render();
 sync();
 
-/* 新版本：sw.js 的内容哈希一变就会装上新的 Service Worker。
+/* 新版本：sw.js 的内容哈希一变（build.py 写入）就会装上新的 Service Worker。
  * 回到前台时主动检查；新版本接管后，没在写东西就直接刷新，否则顶部提示，点了再刷新 */
 if("serviceWorker" in navigator && location.protocol === "https:"){
   var hadController = !!navigator.serviceWorker.controller;
