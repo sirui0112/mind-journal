@@ -268,7 +268,12 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .lightbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px}
 .lightbox img{max-width:100%;max-height:100%;border-radius:8px}
 .sheet h3 + textarea{margin-top:2px}
-.hl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+/* 编辑框里「标题 + 右侧控件」一行 */
+.sheet .field-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.sheet .field-row label{margin:0}
+.sheet .field-row.start{justify-content:flex-start}
+.sheet label .sub{color:var(--ink-3);opacity:.8;margin-left:4px}
+.edit-moods{margin-top:14px}
 .hl-add{height:36px;padding:0 12px;font-size:14px}
 .hl-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .hl-chip{
@@ -431,18 +436,18 @@ button.cell{cursor:pointer}
     <textarea id="edit-polished"></textarea>
     <p class="hint" id="edit-polished-hint">只改原话、不改润色版的话，这条会变回「待整理」，下次重新润色。</p>
   </div>
-  <label>心情</label>
-  <div class="moods" id="edit-moods"></div>
-  <label>图片（最多 2 张）</label>
-  <div class="thumbs edit" id="edit-imgs"></div>
-  <label for="edit-emoji">内容 emoji（整理时挑，可以换成你自己的；清空就交还给整理）</label>
-  <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input">
-  <label>重点词（最多 3 个；改过的整理时不再动）</label>
-  <div class="hl-row">
+  <div class="field-row">
+    <label>重点词 <span class="sub">选中上面的文字后点右边，最多 3 个</span></label>
     <button type="button" class="btn ghost hl-add" id="edit-hl-add">🖍 标为重点</button>
-    <span class="hint" style="margin:0">先在上面的文字里选中一段</span>
   </div>
   <div class="hl-chips" id="edit-hl-chips"></div>
+  <div class="moods edit-moods" id="edit-moods" role="group" aria-label="心情"></div>
+  <label>图片（最多 2 张）</label>
+  <div class="thumbs edit" id="edit-imgs"></div>
+  <div class="field-row start">
+    <label for="edit-emoji">内容 emoji <span class="sub">清空就交还给整理</span></label>
+    <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input">
+  </div>
   <label for="edit-tags">标签（用空格或逗号分开）</label>
   <input type="text" id="edit-tags" autocomplete="off">
   <div class="sheet-actions">
