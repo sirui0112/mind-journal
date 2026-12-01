@@ -237,6 +237,16 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
 .pill{font-size:11px;padding:1px 7px;border-radius:999px;border:1px dashed var(--line-2);color:var(--ink-3)}
 .pill.up{border-color:var(--warn);color:var(--warn)}
+.fb{
+  display:flex;align-items:flex-start;gap:4px;margin-top:10px;padding-top:8px;
+  border-top:1px dashed var(--line);
+}
+.fb-text{flex:1;font-size:13px;color:var(--ink-3);line-height:1.6}
+.fb-btn{
+  flex:none;width:28px;height:28px;margin:-4px 0;border-radius:8px;
+  font-size:13px;color:var(--ink-3);
+}
+.fb-btn:hover,.fb-btn:active{background:var(--accent-soft);color:var(--accent)}
 .toggle-raw{margin-left:auto;font-size:12px;color:var(--ink-3);padding:4px 0 4px 8px}
 .empty{text-align:center;color:var(--ink-3);padding:48px 12px;font-size:14px}
 
@@ -902,9 +912,35 @@ function card(e, isPending){
   }
   if(foot.childNodes.length) c.appendChild(foot);
 
+  /* Claude 的一句反馈：√ 留下（按钮消失），× 删掉且以后不再写 */
+  if(e.feedback){
+    var fb = el("div", "fb");
+    fb.appendChild(el("span", "fb-text", e.feedback));
+    if(!e.feedbackKept){
+      var keep = el("button", "fb-btn", "✓");
+      keep.type = "button"; keep.title = "保留"; keep.setAttribute("aria-label", "保留这条反馈");
+      keep.addEventListener("click", function(ev){ ev.stopPropagation(); feedbackDecide(e, true); });
+      var drop = el("button", "fb-btn", "✕");
+      drop.type = "button"; drop.title = "删除"; drop.setAttribute("aria-label", "删除这条反馈");
+      drop.addEventListener("click", function(ev){ ev.stopPropagation(); feedbackDecide(e, false); });
+      fb.appendChild(keep); fb.appendChild(drop);
+    }
+    c.appendChild(fb);
+  }
+
   c.addEventListener("click", function(){ openEdit(e); });
   c.addEventListener("keydown", function(ev){ if(ev.key === "Enter") openEdit(e); });
   return c;
+}
+
+function feedbackDecide(e, keep){
+  var now = isoLocal(new Date());
+  var fields = keep ? {feedbackKept:true, updatedAt:now}
+                    : {feedback:"", feedbackKept:false, feedbackDismissed:true, updatedAt:now};
+  queue({op:"upsert", id:e.id, month:monthOf(e.at), fields:fields});
+  if(!keep) toast("已删除反馈", "撤销", function(){
+    queue({op:"upsert", id:e.id, month:monthOf(e.at), fields:{feedback:e.feedback, feedbackDismissed:false, updatedAt:isoLocal(new Date())}});
+  });
 }
 
 /* 接受润色：润色版成为正文，原话删掉。点错了 5 秒内可以撤销（之后只能从仓库历史找回） */
