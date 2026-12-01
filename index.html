@@ -224,13 +224,15 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .day-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 8px}
 .day-head h2{font-size:14px;font-weight:700}
 .day-head .n{font-size:12px;color:var(--ink-3)}
-.entries{display:flex;flex-direction:column;gap:8px}
+.entries{display:flex;flex-direction:column;gap:8px;padding-left:28px}
 .card{
   background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;
   box-shadow:var(--shadow);cursor:pointer;text-align:left;width:100%;display:block;
 }
 .card-top{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-3)}
-.card-top .mood{font-size:16px;line-height:1}
+/* 心情挂在卡片左侧外面，像时间轴上的节点 */
+.card{position:relative}
+.card > .mood{position:absolute;left:-28px;top:12px;width:22px;text-align:center;font-size:17px;line-height:1}
 .card-top .src{margin-left:auto}
 .card .card-top + .body{margin-top:6px}
 .card .body{font-size:15px;white-space:pre-wrap;word-break:break-word}
@@ -1070,7 +1072,7 @@ function card(e, isPending){
   c.tabIndex = 0;
   var top = el("div", "card-top");
   var m = moodOf(e.mood);
-  if(m){ var ms = el("span", "mood", m.e); ms.title = m.name + (e.moodBy === "claude" ? "（整理时判断）" : ""); top.appendChild(ms); }
+  if(m){ var ms = el("span", "mood", m.e); ms.title = m.name + (e.moodBy === "claude" ? "（整理时判断）" : ""); c.appendChild(ms); }
   if(e.source === "voice") top.appendChild(el("span", null, "🎙"));
   if(top.childNodes.length) c.appendChild(top);
 
