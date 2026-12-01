@@ -3,7 +3,7 @@
  * BUILD 由 build.py 自动写入（index.html 的内容哈希），内容一变缓存名就变，
  * 旧缓存在 activate 时清掉。不缓存 api.github.com——日记数据走页面自己的本机缓存。
  */
-const BUILD = "da967877b460";
+const BUILD = "734d48109f76";
 const CACHE = "mind-journal-" + BUILD;
 
 const SHELL = [
@@ -35,7 +35,9 @@ self.addEventListener("activate", function(e){
 /* 页面本体网络优先：联网时永远是最新版，断网退回缓存 */
 function networkFirst(req){
   var timeout = new Promise(function(res){ setTimeout(function(){ res(null); }, 3500); });
-  var net = fetch(req).then(function(r){
+  /* no-cache：每次都带 ETag 问服务器。GitHub Pages 给页面 max-age=600，
+     不加这个的话发布后 10 分钟内拿到的可能还是浏览器缓存里的旧页面 */
+  var net = fetch(req, {cache:"no-cache"}).then(function(r){
     var copy = r.clone();
     caches.open(CACHE).then(function(c){ c.put(req, copy); });
     return r;

@@ -301,6 +301,11 @@ h1,h2,h3{margin:0;text-wrap:balance}
 }
 .hl-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hl-chip button{width:22px;height:22px;border-radius:6px;color:var(--ink-3);font-size:12px;flex:none}
+.update-banner{
+  position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:55;
+  background:var(--accent);color:var(--accent-on);padding:8px 16px;border-radius:999px;
+  font-size:13px;font-weight:700;box-shadow:var(--shadow);white-space:nowrap;
+}
 /* 荧光笔：只涂文字下半部 */
 mark.hl{background:linear-gradient(transparent 52%, var(--hl) 52%);color:inherit;padding:0 1px;border-radius:2px}
 .toggle-raw{margin-left:auto;font-size:12px;color:var(--ink-3);padding:4px 0 4px 8px}
@@ -523,6 +528,7 @@ button.cell{cursor:pointer}
 </div>
 
 <div class="toast" id="toast" hidden></div>
+<button class="update-banner" id="update-banner" hidden>有新版本，点此更新</button>
 <input type="file" id="file" accept="image/*" multiple hidden>
 <div class="lightbox" id="lightbox" hidden><img id="lightbox-img" alt=""></div>
 
@@ -1532,9 +1538,32 @@ moodButtons($("compose-moods"), function(){ return composeMood; }, function(v){ 
 render();
 sync();
 
+/* 新版本：sw.js 的内容哈希一变就会装上新的 Service Worker。
+ * 回到前台时主动检查；新版本接管后，没在写东西就直接刷新，否则顶部提示，点了再刷新 */
 if("serviceWorker" in navigator && location.protocol === "https:"){
-  navigator.serviceWorker.register("./sw.js")["catch"](function(){});
+  var hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"}).then(function(reg){
+    document.addEventListener("visibilitychange", function(){ if(!document.hidden) reg.update()["catch"](function(){}); });
+  })["catch"](function(){});
+  navigator.serviceWorker.addEventListener("controllerchange", function(){
+    if(!hadController){ hadController = true; return; }   /* 第一次安装，不是更新 */
+    var busy = $("input").value.trim() || composeImgs.list.length || uploading ||
+               !$("edit-sheet").hidden || !$("set-sheet").hidden || !$("day-sheet").hidden;
+    if(!busy){ location.reload(); return; }
+    $("update-banner").hidden = false;
+  });
 }
+/* 更新前把输入框里的文字暂存，刷新后放回去；选了还没上传的图片带不过去，先拦一下 */
+$("update-banner").addEventListener("click", function(){
+  if(composeImgs.list.length || uploading){ toast("先点「记下」或删掉图片，再更新"); return; }
+  try{ sessionStorage.setItem("mj.draft", $("input").value); }catch(e){}
+  location.reload();
+});
+try{
+  var draft = sessionStorage.getItem("mj.draft");
+  if(draft){ $("input").value = draft; refreshSaveBtn(); }
+  sessionStorage.removeItem("mj.draft");
+}catch(e){}
 })();
 </script>
 </body>
