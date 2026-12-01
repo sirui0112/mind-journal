@@ -3,7 +3,7 @@
  * BUILD 由 build.py 自动写入（index.html 的内容哈希），内容一变缓存名就变，
  * 旧缓存在 activate 时清掉。不缓存 api.github.com——日记数据走页面自己的本机缓存。
  */
-const BUILD = "a3526ee73fd8";
+const BUILD = "7f864e4b48a2";
 const CACHE = "mind-journal-" + BUILD;
 
 const SHELL = [

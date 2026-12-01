@@ -273,7 +273,9 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .sheet .field-row label{margin:0}
 .sheet .field-row.start{justify-content:flex-start}
 .sheet label .sub{color:var(--ink-3);opacity:.8;margin-left:4px}
-.edit-moods{margin-top:14px}
+.sheet-divider{border:0;border-top:1px solid var(--line);margin:14px 0 0}
+.mood-emoji-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.sheet .mood-emoji-row .emoji-label{margin:0 0 0 18px;font-size:13px;color:var(--ink-2)}
 .hl-add{height:36px;padding:0 12px;font-size:14px}
 .hl-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .hl-chip{
@@ -437,18 +439,19 @@ button.cell{cursor:pointer}
     <p class="hint" id="edit-polished-hint">只改原话、不改润色版的话，这条会变回「待整理」，下次重新润色。</p>
   </div>
   <div class="field-row">
-    <label>重点词 <span class="sub">选中上面的文字后点右边，最多 3 个</span></label>
+    <label>重点词</label>
     <button type="button" class="btn ghost hl-add" id="edit-hl-add">🖍 标为重点</button>
   </div>
   <div class="hl-chips" id="edit-hl-chips"></div>
-  <div class="moods edit-moods" id="edit-moods" role="group" aria-label="心情"></div>
-  <label>图片（最多 2 张）</label>
-  <div class="thumbs edit" id="edit-imgs"></div>
-  <div class="field-row start">
-    <label for="edit-emoji">内容 emoji <span class="sub">清空就交还给整理</span></label>
-    <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input">
+  <hr class="sheet-divider">
+  <div class="mood-emoji-row">
+    <div class="moods" id="edit-moods" role="group" aria-label="心情"></div>
+    <label for="edit-emoji" class="emoji-label">内容 emoji</label>
+    <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input" title="清空就交还给整理时挑">
   </div>
-  <label for="edit-tags">标签（用空格或逗号分开）</label>
+  <label>图片</label>
+  <div class="thumbs edit" id="edit-imgs"></div>
+  <label for="edit-tags">标签</label>
   <input type="text" id="edit-tags" autocomplete="off">
   <div class="sheet-actions">
     <button class="btn danger" id="edit-del">删除</button>
