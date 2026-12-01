@@ -1546,7 +1546,7 @@ if("serviceWorker" in navigator && location.protocol === "https:"){
     document.addEventListener("visibilitychange", function(){ if(!document.hidden) reg.update()["catch"](function(){}); });
   })["catch"](function(){});
   navigator.serviceWorker.addEventListener("controllerchange", function(){
-    if(!hadController){ hadController = true; return; }   /* 第一次安装，不是更新 */
+    if(!hadController){ hadController = true; return; }   /* 第一次安装，不算更新 */
     var busy = $("input").value.trim() || composeImgs.list.length || uploading ||
                !$("edit-sheet").hidden || !$("set-sheet").hidden || !$("day-sheet").hidden;
     if(!busy){ location.reload(); return; }
