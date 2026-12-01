@@ -267,6 +267,17 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .composer .thumbs{margin:2px 0 10px}
 .lightbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px}
 .lightbox img{max-width:100%;max-height:100%;border-radius:8px}
+.sheet h3 + textarea{margin-top:2px}
+.hl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hl-add{height:36px;padding:0 12px;font-size:14px}
+.hl-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.hl-chip{
+  display:inline-flex;align-items:center;gap:4px;max-width:100%;
+  padding:3px 4px 3px 10px;border-radius:8px;font-size:13px;
+  background:linear-gradient(transparent 52%, var(--hl) 52%);border:1px solid var(--line);
+}
+.hl-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hl-chip button{width:22px;height:22px;border-radius:6px;color:var(--ink-3);font-size:12px;flex:none}
 /* 荧光笔：只涂文字下半部 */
 mark.hl{background:linear-gradient(transparent 52%, var(--hl) 52%);color:inherit;padding:0 1px;border-radius:2px}
 .toggle-raw{margin-left:auto;font-size:12px;color:var(--ink-3);padding:4px 0 4px 8px}
@@ -414,8 +425,7 @@ button.cell{cursor:pointer}
 <!-- 编辑 -->
 <div class="sheet" id="edit-sheet" hidden role="dialog" aria-label="编辑记录">
   <h3 id="edit-title">编辑</h3>
-  <label for="edit-text">原话</label>
-  <textarea id="edit-text"></textarea>
+  <textarea id="edit-text" aria-label="原话"></textarea>
   <div id="edit-polished-wrap">
     <label for="edit-polished">润色版（可以直接改；清空就只显示原话）</label>
     <textarea id="edit-polished"></textarea>
@@ -427,8 +437,12 @@ button.cell{cursor:pointer}
   <div class="thumbs edit" id="edit-imgs"></div>
   <label for="edit-emoji">内容 emoji（整理时挑，可以换成你自己的；清空就交还给整理）</label>
   <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input">
-  <label for="edit-hl">重点词（整理时挑，用逗号分开；改过的整理时不再动）</label>
-  <input type="text" id="edit-hl" autocomplete="off">
+  <label>重点词（最多 3 个；改过的整理时不再动）</label>
+  <div class="hl-row">
+    <button type="button" class="btn ghost hl-add" id="edit-hl-add">🖍 标为重点</button>
+    <span class="hint" style="margin:0">先在上面的文字里选中一段</span>
+  </div>
+  <div class="hl-chips" id="edit-hl-chips"></div>
   <label for="edit-tags">标签（用空格或逗号分开）</label>
   <input type="text" id="edit-tags" autocomplete="off">
   <div class="sheet-actions">
@@ -1194,6 +1208,43 @@ var editImgs = {list:[], render:function(){
   }
 }};
 
+/* 重点词：在原话或润色版里选中一段，点「标为重点」。
+ * iPhone 上点按钮时输入框会失焦，所以随时记下最后一次的选区。 */
+var editHl = [], lastSel = null;
+function rememberSel(ev){
+  var t = ev.target;
+  if(t.selectionEnd > t.selectionStart) lastSel = {el:t, start:t.selectionStart, end:t.selectionEnd};
+}
+["edit-text", "edit-polished"].forEach(function(id){
+  ["select", "keyup", "mouseup", "touchend"].forEach(function(ev){ $(id).addEventListener(ev, rememberSel); });
+});
+document.addEventListener("selectionchange", function(){
+  var a = document.activeElement;
+  if(a && (a.id === "edit-text" || a.id === "edit-polished")) rememberSel({target:a});
+});
+function renderHlChips(){
+  var box = $("edit-hl-chips"); box.textContent = "";
+  editHl.forEach(function(w, i){
+    var c = el("span", "hl-chip");
+    c.appendChild(el("span", null, w));
+    var x = el("button", null, "✕");
+    x.type = "button"; x.setAttribute("aria-label", "取消这个重点");
+    x.addEventListener("click", function(){ editHl.splice(i, 1); renderHlChips(); });
+    c.appendChild(x);
+    box.appendChild(c);
+  });
+}
+/* 按下时阻止默认行为，电脑上选区不会因为点按钮而消失 */
+$("edit-hl-add").addEventListener("mousedown", function(ev){ ev.preventDefault(); });
+$("edit-hl-add").addEventListener("click", function(){
+  if(!lastSel){ toast("先在上面的文字里选中一段"); return; }
+  var w = lastSel.el.value.slice(lastSel.start, lastSel.end).trim();
+  if(!w){ toast("先在上面的文字里选中一段"); return; }
+  if(editHl.indexOf(w) >= 0){ toast("已经标过了"); return; }
+  if(editHl.length >= 3){ toast("最多 3 个重点，先取消一个"); return; }
+  editHl.push(w); lastSel = null; renderHlChips();
+});
+
 function openEdit(e){
   editing = e; editMood = e.mood || null;
   editImgs.list = (e.images || []).slice(); editImgs.render();
@@ -1203,7 +1254,7 @@ function openEdit(e){
   $("edit-polished").value = e.polished || "";
   $("edit-tags").value = (e.tags || []).join(" ");
   $("edit-emoji").value = e.emoji || "";
-  $("edit-hl").value = (e.highlights || []).join("，");
+  editHl = (e.highlights || []).slice(); lastSel = null; renderHlChips();
   moodButtons($("edit-moods"), function(){ return editMood; }, function(v){ editMood = v; });
   var del = $("edit-del"); del.dataset.armed = "0"; del.textContent = "删除";
   openSheet("edit-sheet");
@@ -1232,8 +1283,7 @@ function saveEdit(){
   if(tags.join(" ") !== (e.tags || []).join(" ")){ fields.tags = tags; fields.tagsBy = "me"; }
   var emo = firstGrapheme($("edit-emoji").value);
   if(emo !== (e.emoji || "")){ fields.emoji = emo; fields.emojiBy = emo ? "me" : null; }
-  var hls = $("edit-hl").value.split(/[,，、;；\n]+/).map(function(w){ return w.trim(); }).filter(Boolean);
-  if(hls.join("|") !== (e.highlights || []).join("|")){ fields.highlights = hls; fields.highlightsBy = "me"; }
+  if(editHl.join("|") !== (e.highlights || []).join("|")){ fields.highlights = editHl.slice(); fields.highlightsBy = "me"; }
   var before = e.images || [];
   var imgsChanged = editImgs.list.length !== before.length ||
     editImgs.list.some(function(it, i){ return it !== before[i]; });
