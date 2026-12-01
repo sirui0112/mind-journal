@@ -3,7 +3,7 @@
  * BUILD 由 build.py 自动写入（index.html 的内容哈希），内容一变缓存名就变，
  * 旧缓存在 activate 时清掉。不缓存 api.github.com——日记数据走页面自己的本机缓存。
  */
-const BUILD = "019df87dae18";
+const BUILD = "5302573b63ee";
 const CACHE = "mind-journal-" + BUILD;
 
 const SHELL = [
@@ -24,7 +24,8 @@ self.addEventListener("activate", function(e){
   e.waitUntil(
     caches.keys()
       .then(function(keys){
-        return Promise.all(keys.filter(function(k){ return k !== CACHE; })
+        /* 只清旧版本的页面缓存；mj-images（日记图片）跨版本保留 */
+        return Promise.all(keys.filter(function(k){ return k.indexOf("mind-journal-") === 0 && k !== CACHE; })
                                .map(function(k){ return caches.delete(k); }));
       })
       .then(function(){ return self.clients.claim(); })

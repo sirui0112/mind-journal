@@ -247,6 +247,21 @@ h1,h2,h3{margin:0;text-wrap:balance}
   font-size:13px;color:var(--ink-3);
 }
 .fb-btn:hover,.fb-btn:active{background:var(--accent-soft);color:var(--accent)}
+.thumbs{display:flex;gap:8px;margin-top:10px}
+.thumb{
+  position:relative;width:96px;height:96px;border-radius:12px;overflow:hidden;flex:none;
+  background:var(--surface-2);border:1px solid var(--line);padding:0;
+}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .x{
+  position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;
+  background:rgba(10,8,14,.6);color:#fff;font-size:12px;line-height:22px;text-align:center;
+}
+.thumb.add{display:grid;place-items:center;color:var(--ink-3);font-size:26px;border-style:dashed}
+.thumbs.edit .thumb{width:72px;height:72px}
+.composer .thumbs{margin:2px 0 10px}
+.lightbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px}
+.lightbox img{max-width:100%;max-height:100%;border-radius:8px}
 .toggle-raw{margin-left:auto;font-size:12px;color:var(--ink-3);padding:4px 0 4px 8px}
 .empty{text-align:center;color:var(--ink-3);padding:48px 12px;font-size:14px}
 
@@ -340,9 +355,13 @@ button.cell{cursor:pointer}
     <div class="composer">
       <textarea id="input" placeholder="此刻在想什么？可以用键盘上的麦克风直接说" aria-label="记录内容"></textarea>
       <div class="interim" id="interim" hidden></div>
+      <div class="thumbs edit" id="compose-imgs" hidden></div>
       <div class="c-row">
         <div class="moods" id="compose-moods" role="group" aria-label="心情（可选）"></div>
         <div class="c-actions">
+          <button class="mic" id="add-photo" aria-label="加图片" title="加图片（最多 2 张）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8.5 5l1.5-2h4l1.5 2"/></svg>
+          </button>
           <button class="mic" id="mic" hidden aria-label="语音输入">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
           </button>
@@ -397,6 +416,8 @@ button.cell{cursor:pointer}
   </div>
   <label>心情</label>
   <div class="moods" id="edit-moods"></div>
+  <label>图片（最多 2 张）</label>
+  <div class="thumbs edit" id="edit-imgs"></div>
   <label for="edit-emoji">内容 emoji（整理时挑，可以换成你自己的；清空就交还给整理）</label>
   <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input">
   <label for="edit-tags">标签（用空格或逗号分开）</label>
@@ -447,6 +468,8 @@ button.cell{cursor:pointer}
 </div>
 
 <div class="toast" id="toast" hidden></div>
+<input type="file" id="file" accept="image/*" multiple hidden>
+<div class="lightbox" id="lightbox" hidden><img id="lightbox-img" alt=""></div>
 
 <script>
 (function(){
@@ -594,7 +617,7 @@ function queue(op){
 function gh(path, opts){
   opts = opts || {};
   var headers = {
-    "Accept": "application/vnd.github+json",
+    "Accept": opts.accept || "application/vnd.github+json",
     "Authorization": "Bearer " + cfg.token,
     "X-GitHub-Api-Version": "2022-11-28"
   };
@@ -718,6 +741,139 @@ function updateSync(){
   $("setup-banner").hidden = !!cfg.token;
 }
 
+/* ================= 图片 =================
+ * 存在数据仓库的 images/YYYY-MM/ 下，记录里只存路径。只在联网时上传；
+ * 私有仓库的图不能直接 <img src>，要带 token 下载成 blob，再缓存在本机 Cache Storage。
+ */
+var MAX_IMAGES = 2, IMG_CACHE = "mj-images";
+var imgURLs = {};
+
+function uploadBlocked(){
+  if(!cfg.token) return "先在设置里连接仓库，才能加图";
+  if(!navigator.onLine) return "联网后再加图";
+  return "";
+}
+
+/* 长边缩到 1600 像素、JPEG 0.82，iPhone 原图 3-5MB → 约 300KB */
+function compress(file){
+  return new Promise(function(res, rej){
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function(){
+      var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      var c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(function(b){ b ? res(b) : rej(new Error("图片处理失败")); }, "image/jpeg", 0.82);
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); rej(new Error("这张图读不出来")); };
+    img.src = url;
+  });
+}
+
+function blobToB64(blob){
+  return new Promise(function(res){
+    var r = new FileReader();
+    r.onload = function(){ res(String(r.result).split(",")[1]); };
+    r.readAsDataURL(blob);
+  });
+}
+
+function newImagePath(month, id){ return "images/" + month + "/" + id + "-" + uid() + ".jpg"; }
+
+function uploadImage(blob, path){
+  return blobToB64(blob).then(function(b64){
+    return gh("/contents/" + path, {method:"PUT", body:{message:"上传图片", content:b64}});
+  }).then(function(r){
+    if(!r.ok) throw httpErr(r);
+    imgURLs[path] = URL.createObjectURL(blob);
+    if(window.caches) caches.open(IMG_CACHE).then(function(c){ c.put("/__img/" + path, new Response(blob)); })["catch"](function(){});
+    return path;
+  });
+}
+
+/* 删仓库里的图：失败就算了，最多留一张没人引用的图 */
+function deleteImage(path){
+  return gh("/contents/" + path).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+    if(j) return gh("/contents/" + path, {method:"DELETE", body:{message:"删除图片", sha:j.sha}});
+  })["catch"](function(){});
+}
+
+function loadImage(path){
+  if(imgURLs[path]) return Promise.resolve(imgURLs[path]);
+  var key = "/__img/" + path;
+  var fromCache = window.caches ? caches.open(IMG_CACHE).then(function(c){ return c.match(key); })["catch"](function(){ return null; }) : Promise.resolve(null);
+  return fromCache.then(function(hit){
+    if(hit) return hit.blob();
+    if(!cfg.token) throw new Error("no token");
+    return gh("/contents/" + path, {accept:"application/vnd.github.raw"}).then(function(r){
+      if(!r.ok) throw httpErr(r);
+      return r.blob().then(function(b){
+        if(window.caches) caches.open(IMG_CACHE).then(function(c){ c.put(key, new Response(b)); })["catch"](function(){});
+        return b;
+      });
+    });
+  }).then(function(b){ return (imgURLs[path] = URL.createObjectURL(b)); });
+}
+
+/* 缩略图：item 是仓库路径（已上传）或 {blob, url}（刚选、还没上传） */
+function thumb(item, onRemove){
+  var t = el("button", "thumb");
+  t.type = "button";
+  var img = el("img"); img.alt = "";
+  t.appendChild(img);
+  if(typeof item === "string"){
+    loadImage(item).then(function(u){ img.src = u; })["catch"](function(){ t.title = "图片暂时加载不了"; });
+  } else img.src = item.url;
+  t.addEventListener("click", function(ev){
+    ev.stopPropagation();
+    if(ev.target.classList.contains("x")) return;
+    if(img.src){ $("lightbox-img").src = img.src; $("lightbox").hidden = false; }
+  });
+  if(onRemove){
+    var x = el("span", "x", "✕");
+    x.setAttribute("role", "button"); x.setAttribute("aria-label", "移除这张图");
+    x.addEventListener("click", function(ev){ ev.stopPropagation(); onRemove(); });
+    t.appendChild(x);
+  }
+  return t;
+}
+$("lightbox").addEventListener("click", function(){ $("lightbox").hidden = true; });
+
+/* 选图：同一个 <input type=file>，记一条和编辑框共用 */
+var pickTarget = null;
+function pickImages(target, have){
+  var why = uploadBlocked();
+  if(why){ toast(why); return; }
+  if(have >= MAX_IMAGES){ toast("每条最多 " + MAX_IMAGES + " 张"); return; }
+  pickTarget = target;
+  $("file").value = "";
+  $("file").click();
+}
+$("file").addEventListener("change", function(){
+  var files = Array.prototype.slice.call($("file").files || []);
+  var target = pickTarget; pickTarget = null;
+  if(!files.length || !target) return;
+  var room = MAX_IMAGES - target.list.length;
+  if(files.length > room) toast("每条最多 " + MAX_IMAGES + " 张，多的没加");
+  Promise.all(files.slice(0, room).map(compress)).then(function(blobs){
+    blobs.forEach(function(b){ target.list.push({blob:b, url:URL.createObjectURL(b)}); });
+    target.render();
+  })["catch"](function(e){ toast(e.message); });
+});
+
+/* 把 list 里还没上传的图传上去，返回全部路径 */
+function uploadAll(list, month, id){
+  var out = [], chain = Promise.resolve();
+  list.forEach(function(it){
+    chain = chain.then(function(){
+      if(typeof it === "string"){ out.push(it); return; }
+      return uploadImage(it.blob, newImagePath(month, id)).then(function(p){ out.push(p); });
+    });
+  });
+  return chain.then(function(){ return out; });
+}
+
 /* ================= 记一条 ================= */
 var composeMood = null, usedMic = false;
 
@@ -737,24 +893,49 @@ function moodButtons(box, getter, setter){
   });
 }
 
-function refreshSaveBtn(){ $("save").disabled = !$("input").value.trim(); }
+var uploading = false;
+function refreshSaveBtn(){ $("save").disabled = uploading || !$("input").value.trim(); }
+
+var composeImgs = {list:[], render:function(){
+  var box = $("compose-imgs"); box.textContent = "";
+  box.hidden = !composeImgs.list.length;
+  composeImgs.list.forEach(function(it, i){
+    box.appendChild(thumb(it, function(){ composeImgs.list.splice(i, 1); composeImgs.render(); }));
+  });
+}};
+$("add-photo").addEventListener("click", function(){ pickImages(composeImgs, composeImgs.list.length); });
 
 function submit(){
   var text = $("input").value.trim();
-  if(!text) return;
+  if(!text || uploading) return;
   if(rec && listening) rec.stop();
-  var at = isoLocal(new Date());
+  var at = isoLocal(new Date()), id = uid(), month = monthOf(at);
   var fields = {
     at: at, text: text, polished: "", tags: [],
     mood: composeMood, moodBy: composeMood ? "me" : null,
     source: usedMic ? "voice" : "type", organized: false, updatedAt: at
   };
-  queue({op:"upsert", id:uid(), month:monthOf(at), fields:fields});
-  $("input").value = "";
-  composeMood = null; usedMic = false;
-  moodButtons($("compose-moods"), function(){ return composeMood; }, function(v){ composeMood = v; });
-  refreshSaveBtn();
-  toast("记下了");
+  var done = function(){
+    queue({op:"upsert", id:id, month:month, fields:fields});
+    $("input").value = "";
+    composeMood = null; usedMic = false;
+    composeImgs.list = []; composeImgs.render();
+    moodButtons($("compose-moods"), function(){ return composeMood; }, function(v){ composeMood = v; });
+    refreshSaveBtn();
+    toast("记下了");
+  };
+  if(!composeImgs.list.length){ done(); return; }
+  /* 有图：先上传，传完再记；失败就保留草稿和图，别丢 */
+  var why = uploadBlocked();
+  if(why){ toast(why + "（或者先删掉图片再记）"); return; }
+  uploading = true; $("save").textContent = "上传中…"; refreshSaveBtn();
+  uploadAll(composeImgs.list, month, id).then(function(paths){
+    fields.images = paths; done();
+  })["catch"](function(e){
+    toast("图片上传失败：" + (e.message || "请重试"));
+  }).then(function(){
+    uploading = false; $("save").textContent = "记下"; refreshSaveBtn();
+  });
 }
 
 /* ---------- 电脑 Chrome 的语音识别；iPhone 用键盘自带麦克风 ---------- */
@@ -890,6 +1071,12 @@ function card(e, isPending){
   var raw = !hasPolish || showRaw[e.id];
   c.appendChild(el("div", "body" + (hasPolish && raw ? " raw" : ""), raw ? e.text : e.polished));
 
+  if(e.images && e.images.length){
+    var th = el("div", "thumbs");
+    e.images.forEach(function(p){ th.appendChild(thumb(p)); });
+    c.appendChild(th);
+  }
+
   var foot = el("div", "card-foot");
   if(e.emoji) foot.appendChild(el("span", "entry-emoji", e.emoji));
   (e.tags || []).forEach(function(t){ foot.appendChild(el("span", "tag", "#" + t)); });
@@ -961,8 +1148,22 @@ var editing = null, editMood = null;
 function openSheet(id){ $("scrim").hidden = false; $(id).hidden = false; }
 function closeSheets(){ $("scrim").hidden = true; $("edit-sheet").hidden = true; $("set-sheet").hidden = true; $("day-sheet").hidden = true; editing = null; }
 
+var editImgs = {list:[], render:function(){
+  var box = $("edit-imgs"); box.textContent = "";
+  editImgs.list.forEach(function(it, i){
+    box.appendChild(thumb(it, function(){ editImgs.list.splice(i, 1); editImgs.render(); }));
+  });
+  if(editImgs.list.length < MAX_IMAGES){
+    var add = el("button", "thumb add", "+");
+    add.type = "button"; add.setAttribute("aria-label", "加图片");
+    add.addEventListener("click", function(){ pickImages(editImgs, editImgs.list.length); });
+    box.appendChild(add);
+  }
+}};
+
 function openEdit(e){
   editing = e; editMood = e.mood || null;
+  editImgs.list = (e.images || []).slice(); editImgs.render();
   $("edit-title").textContent = dayLabel(dayOf(e.at));
   $("edit-text").value = e.text;
   $("edit-polished-wrap").hidden = !e.polished;
@@ -996,11 +1197,33 @@ function saveEdit(){
   if(tags.join(" ") !== (e.tags || []).join(" ")) fields.tags = tags;
   var emo = firstGrapheme($("edit-emoji").value);
   if(emo !== (e.emoji || "")){ fields.emoji = emo; fields.emojiBy = emo ? "me" : null; }
-  closeSheets();
-  if(!Object.keys(fields).length) return;
-  fields.updatedAt = now;
-  queue({op:"upsert", id:e.id, month:monthOf(e.at), fields:fields});
-  toast("已保存");
+  var before = e.images || [];
+  var imgsChanged = editImgs.list.length !== before.length ||
+    editImgs.list.some(function(it, i){ return it !== before[i]; });
+  var finish = function(paths){
+    if(paths){
+      fields.images = paths;
+      before.forEach(function(p){ if(paths.indexOf(p) < 0) deleteImage(p); });
+    }
+    closeSheets();
+    if(!Object.keys(fields).length) return;
+    fields.updatedAt = now;
+    queue({op:"upsert", id:e.id, month:monthOf(e.at), fields:fields});
+    toast("已保存");
+  };
+  if(!imgsChanged){ finish(null); return; }
+  var hasNew = editImgs.list.some(function(it){ return typeof it !== "string"; });
+  if(hasNew){
+    var why = uploadBlocked();
+    if(why){ toast(why); return; }
+    $("edit-ok").disabled = true; $("edit-ok").textContent = "上传中…";
+    uploadAll(editImgs.list, monthOf(e.at), e.id).then(finish)["catch"](function(err){
+      toast("图片上传失败：" + (err.message || "请重试"));
+    }).then(function(){ $("edit-ok").disabled = false; $("edit-ok").textContent = "保存"; });
+  } else {
+    /* 只是删图：记录照常改；离线时仓库里的图文件删不掉，留着无害 */
+    finish(editImgs.list.slice());
+  }
 }
 
 $("edit-del").addEventListener("click", function(){
@@ -1143,7 +1366,7 @@ $("set-export").addEventListener("click", function(){
 $("set-refresh").addEventListener("click", function(){
   if(!navigator.onLine){ toast("离线时不能强制更新"); return; }
   var jobs = [];
-  if(window.caches) jobs.push(caches.keys().then(function(ks){ return Promise.all(ks.map(function(k){ return caches["delete"](k); })); }));
+  if(window.caches) jobs.push(caches.keys().then(function(ks){ return Promise.all(ks.filter(function(k){ return k !== IMG_CACHE; }).map(function(k){ return caches["delete"](k); })); }));
   if(navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){ return Promise.all(rs.map(function(r){ return r.unregister(); })); }));
   Promise.all(jobs).then(function(){ location.reload(); });
 });
@@ -1176,7 +1399,7 @@ $("search").addEventListener("input", function(){
   searchTimer = setTimeout(function(){ filter.q = $("search").value.trim(); render(); }, 150);
 });
 $("day-filter-clear").addEventListener("click", function(){ filter.day = null; render(); });
-document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeSheets(); });
+document.addEventListener("keydown", function(e){ if(e.key === "Escape"){ closeSheets(); $("lightbox").hidden = true; } });
 
 window.addEventListener("online", sync);
 window.addEventListener("offline", updateSync);
