@@ -1194,7 +1194,8 @@ function saveEdit(){
     fields.polishedBy = null;
   }
   if(editMood !== (e.mood || null)){ fields.mood = editMood; fields.moodBy = editMood ? "me" : null; }
-  if(tags.join(" ") !== (e.tags || []).join(" ")) fields.tags = tags;
+  /* 自己改过的标签整理时不再覆盖；里面的新标签会被补进 Claude 的标签清单 */
+  if(tags.join(" ") !== (e.tags || []).join(" ")){ fields.tags = tags; fields.tagsBy = "me"; }
   var emo = firstGrapheme($("edit-emoji").value);
   if(emo !== (e.emoji || "")){ fields.emoji = emo; fields.emojiBy = emo ? "me" : null; }
   var before = e.images || [];
