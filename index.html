@@ -277,7 +277,14 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .sheet .sec-label{font-size:13px;color:var(--ink-2);margin:16px 0 6px}
 .sheet label .sub{color:var(--ink-3);margin-left:6px;font-size:12px}
 .sheet-divider{border:0;border-top:1px solid var(--line);margin:16px 0 0}
-.mood-emoji-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}
+/* 两等分：内容 emoji 从中线开始、向左对齐；手机上心情图标放不下一半时，左栏按图标宽度撑开 */
+.mood-emoji-row{display:grid;grid-template-columns:minmax(max-content,1fr) 1fr;align-items:center;gap:12px;margin-top:16px}
+.mood-emoji-row .emoji-ctl{justify-self:start}
+@media (max-width:420px){
+  .mood-emoji-row{gap:8px}
+  .mood-emoji-row .mood-btn{width:34px}
+  .mood-emoji-row .emoji-ctl{gap:6px}
+}
 .emoji-ctl{display:flex;align-items:center;gap:10px}
 .hl-ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .hl-chips{display:contents}
