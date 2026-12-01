@@ -131,12 +131,12 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .cell .emo{font-size:22px;line-height:1}
 .cell .dots{font-size:10px;color:var(--ink-3)}
 .cell.has{background:var(--surface);border:1px solid var(--line)}
+.sheet input.edit-emoji-input[type=text]{width:72px;text-align:center;font-size:24px;padding:4px 8px}
 .sheet input.day-emoji-input[type=text]{
   width:100%;height:84px;text-align:center;font-size:48px;border:1px solid var(--line);
   border-radius:16px;background:var(--surface-2);outline:0;
 }
 .sheet input.day-emoji-input:focus{border-color:var(--accent)}
-.day-head h2 .demo{margin-right:6px}
 
 /* ---------- composer ---------- */
 .composer{
@@ -233,6 +233,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .card .body{font-size:15px;white-space:pre-wrap;word-break:break-word}
 .card .body.raw{color:var(--ink-2)}
 .card-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+.entry-emoji{font-size:16px;line-height:1}
 .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
 .pill{font-size:11px;padding:1px 7px;border-radius:999px;border:1px dashed var(--line-2);color:var(--ink-3)}
 .pill.up{border-color:var(--warn);color:var(--warn)}
@@ -386,6 +387,8 @@ button.cell{cursor:pointer}
   </div>
   <label>心情</label>
   <div class="moods" id="edit-moods"></div>
+  <label for="edit-emoji">内容 emoji（整理时挑，可以换成你自己的；清空就交还给整理）</label>
+  <input type="text" id="edit-emoji" autocomplete="off" class="edit-emoji-input">
   <label for="edit-tags">标签（用空格或逗号分开）</label>
   <input type="text" id="edit-tags" autocomplete="off">
   <div class="sheet-actions">
@@ -816,7 +819,9 @@ function renderFilters(all){
   all.forEach(function(e){ if(e.mood) used[e.mood] = (used[e.mood] || 0) + 1; });
   MOODS.slice().reverse().forEach(function(m){
     if(!used[m.v] && filter.mood !== m.v) return;
-    mc.appendChild(chip(m.e + " " + m.name + (used[m.v] ? " " + used[m.v] : ""), filter.mood === m.v, function(){ filter.mood = filter.mood === m.v ? null : m.v; render(); }));
+    var mc1 = chip(m.e + (used[m.v] ? " " + used[m.v] : ""), filter.mood === m.v, function(){ filter.mood = filter.mood === m.v ? null : m.v; render(); });
+    mc1.title = m.name; mc1.setAttribute("aria-label", m.name);
+    mc.appendChild(mc1);
   });
 
   var counts = {};
@@ -834,7 +839,6 @@ function renderFilters(all){
 
 function renderTimeline(all){
   var tl = $("timeline"); tl.textContent = "";
-  var dayEmo = allDays();
   var list = all.filter(matches);
   if(!list.length){
     tl.appendChild(el("div", "empty", all.length ? "没有符合条件的记录" : "还没有记录。写下第一条吧。"));
@@ -852,7 +856,6 @@ function renderTimeline(all){
     var sec = el("section", "day");
     var head = el("div", "day-head");
     var h = el("h2");
-    if(dayEmo[g.day]) h.appendChild(el("span", "demo", dayEmo[g.day].emoji));
     h.appendChild(document.createTextNode(dayLabel(g.day)));
     head.appendChild(h);
     head.appendChild(el("span", "n", g.items.length + " 条"));
@@ -878,6 +881,7 @@ function card(e, isPending){
   c.appendChild(el("div", "body" + (hasPolish && raw ? " raw" : ""), raw ? e.text : e.polished));
 
   var foot = el("div", "card-foot");
+  if(e.emoji) foot.appendChild(el("span", "entry-emoji", e.emoji));
   (e.tags || []).forEach(function(t){ foot.appendChild(el("span", "tag", "#" + t)); });
   if(!e.organized) foot.appendChild(el("span", "pill", "待整理"));
   if(isPending) foot.appendChild(el("span", "pill up", "待上传"));
@@ -928,6 +932,7 @@ function openEdit(e){
   $("edit-polished-wrap").hidden = !e.polished;
   $("edit-polished").value = e.polished || "";
   $("edit-tags").value = (e.tags || []).join(" ");
+  $("edit-emoji").value = e.emoji || "";
   moodButtons($("edit-moods"), function(){ return editMood; }, function(v){ editMood = v; });
   var del = $("edit-del"); del.dataset.armed = "0"; del.textContent = "删除";
   openSheet("edit-sheet");
@@ -953,6 +958,8 @@ function saveEdit(){
   }
   if(editMood !== (e.mood || null)){ fields.mood = editMood; fields.moodBy = editMood ? "me" : null; }
   if(tags.join(" ") !== (e.tags || []).join(" ")) fields.tags = tags;
+  var emo = firstGrapheme($("edit-emoji").value);
+  if(emo !== (e.emoji || "")){ fields.emoji = emo; fields.emojiBy = emo ? "me" : null; }
   closeSheets();
   if(!Object.keys(fields).length) return;
   fields.updatedAt = now;
