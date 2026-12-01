@@ -229,7 +229,8 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .card-top{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-3)}
 .card-top .mood{font-size:16px;line-height:1}
 .card-top .src{margin-left:auto}
-.card .body{margin-top:6px;font-size:15px;white-space:pre-wrap;word-break:break-word}
+.card .card-top + .body{margin-top:6px}
+.card .body{font-size:15px;white-space:pre-wrap;word-break:break-word}
 .card .body.raw{color:var(--ink-2)}
 .card-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
 .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
@@ -474,7 +475,6 @@ function isoLocal(d){
 /* 日期、月份都取记录里写的那个本地时间，不按当前设备时区换算 */
 function dayOf(at){ return at.slice(0, 10); }
 function monthOf(at){ return at.slice(0, 7); }
-function timeOf(at){ return at.slice(11, 16); }
 function todayKey(){ return dayOf(isoLocal(new Date())); }
 function dayLabel(key){
   var d = new Date(key + "T12:00:00");
@@ -868,11 +868,10 @@ function card(e, isPending){
   var c = el("article", "card");
   c.tabIndex = 0;
   var top = el("div", "card-top");
-  top.appendChild(el("span", "mono", timeOf(e.at)));
   var m = moodOf(e.mood);
   if(m){ var ms = el("span", "mood", m.e); ms.title = m.name + (e.moodBy === "claude" ? "（整理时判断）" : ""); top.appendChild(ms); }
   if(e.source === "voice") top.appendChild(el("span", null, "🎙"));
-  c.appendChild(top);
+  if(top.childNodes.length) c.appendChild(top);
 
   var hasPolish = e.organized && e.polished;
   var raw = !hasPolish || showRaw[e.id];
@@ -924,7 +923,7 @@ function closeSheets(){ $("scrim").hidden = true; $("edit-sheet").hidden = true;
 
 function openEdit(e){
   editing = e; editMood = e.mood || null;
-  $("edit-title").textContent = dayLabel(dayOf(e.at)) + " " + timeOf(e.at);
+  $("edit-title").textContent = dayLabel(dayOf(e.at));
   $("edit-text").value = e.text;
   $("edit-polished-wrap").hidden = !e.polished;
   $("edit-polished").value = e.polished || "";
