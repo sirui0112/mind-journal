@@ -190,7 +190,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
 .toast-act{font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .accept{
   display:inline-flex;align-items:center;justify-content:center;
-  width:32px;height:32px;margin:-8px -8px -8px 2px;
+  width:32px;height:32px;margin:-8px -6px -8px auto;
 }
 .accept .box{
   width:16px;height:16px;border-radius:5px;border:1.5px solid var(--line-2);background:var(--surface);
@@ -309,6 +309,7 @@ h1,h2,h3{margin:0;text-wrap:balance}
 /* 荧光笔：只涂文字下半部 */
 mark.hl{background:linear-gradient(transparent 52%, var(--hl) 52%);color:inherit;padding:0 1px;border-radius:2px}
 .toggle-raw{margin-left:auto;font-size:12px;color:var(--ink-3);padding:4px 0 4px 8px}
+.accept + .toggle-raw{margin-left:0;padding-left:0}
 .empty{text-align:center;color:var(--ink-3);padding:48px 12px;font-size:14px}
 
 /* ---------- calendar ---------- */
@@ -1144,10 +1145,6 @@ function card(e, isPending){
   if(!e.organized) foot.appendChild(el("span", "pill", "待整理"));
   if(isPending) foot.appendChild(el("span", "pill up", "待上传"));
   if(hasPolish){
-    var tg = el("button", "toggle-raw", raw ? "看润色版" : "看原话");
-    tg.type = "button";
-    tg.addEventListener("click", function(ev){ ev.stopPropagation(); showRaw[e.id] = !showRaw[e.id]; render(); });
-    foot.appendChild(tg);
     if(!raw){
       var ac = el("button", "accept");
       ac.type = "button";
@@ -1157,6 +1154,10 @@ function card(e, isPending){
       ac.addEventListener("click", function(ev){ ev.stopPropagation(); acceptPolish(e); });
       foot.appendChild(ac);
     }
+    var tg = el("button", "toggle-raw", raw ? "看润色版" : "看原话");
+    tg.type = "button";
+    tg.addEventListener("click", function(ev){ ev.stopPropagation(); showRaw[e.id] = !showRaw[e.id]; render(); });
+    foot.appendChild(tg);
   }
   if(foot.childNodes.length) c.appendChild(foot);
 
